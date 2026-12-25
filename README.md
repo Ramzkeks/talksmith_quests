@@ -4,7 +4,7 @@
 
 **[Documentation](https://ramzkeks.github.io/talksmith-docs/quests)** · **[Quick start](https://ramzkeks.github.io/talksmith-docs/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
 
-### Visual quest editor for Garry's Mod
+### Advanced quest system for Garry's Mod
 
 Build quests with steps, branches, enemies, vehicles, and rewards right in the game, without writing Lua code.
 

@@ -4,7 +4,7 @@
 
 **[Документация](https://ramzkeks.github.io/talksmith-docs/ru/quests)** · **[Быстрый старт](https://ramzkeks.github.io/talksmith-docs/ru/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
 
-### Визуальный редактор квестов для Garry's Mod
+### Продвинутая система квестов для Garry's Mod
 
 Создавайте квесты с шагами, ветвлениями, врагами, транспортом и наградами прямо в игре, без кода на Lua.
 
