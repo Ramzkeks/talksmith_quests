@@ -2,7 +2,7 @@
 
 [English](README.md) | **Русский**
 
-**[Документация](https://ramzkeks.github.io/talksmith-docs/ru/quests)** · **[Быстрый старт](https://ramzkeks.github.io/talksmith-docs/ru/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
+**[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3863252702)** · **[Документация](https://ramzkeks.github.io/talksmith-docs/ru/quests)** · **[Быстрый старт](https://ramzkeks.github.io/talksmith-docs/ru/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
 
 ### Продвинутая система квестов для Garry's Mod
 
@@ -76,7 +76,9 @@ Talksmith Quests — готовая система квестов для сер�
 
 ## Установка
 
-Склонируйте репозиторий в `garrysmod/addons` и полностью перезапустите сервер:
+Проще всего подписаться в [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3863252702). Для сервера добавьте аддон в его коллекцию Workshop и полностью перезапустите сервер.
+
+Можно установить и вручную: склонируйте репозиторий в `garrysmod/addons` и перезапустите сервер.
 
 ```text
 cd garrysmod/addons

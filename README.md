@@ -2,7 +2,7 @@
 
 **English** | [Русский](README.ru.md)
 
-**[Documentation](https://ramzkeks.github.io/talksmith-docs/quests)** · **[Quick start](https://ramzkeks.github.io/talksmith-docs/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
+**[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3863252702)** · **[Documentation](https://ramzkeks.github.io/talksmith-docs/quests)** · **[Quick start](https://ramzkeks.github.io/talksmith-docs/quests/getting-started/quick-start)** · **[Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue)**
 
 ### Advanced quest system for Garry's Mod
 
@@ -76,7 +76,9 @@ The screenshots were taken on the RP_SouthSide map. The map, the car, and the ch
 
 ## Installation
 
-Clone the repository into `garrysmod/addons` and restart the server completely:
+The easiest way is to subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3863252702). For a server, add the addon to its Workshop collection and restart the server completely.
+
+Or install it manually: clone the repository into `garrysmod/addons` and restart the server.
 
 ```text
 cd garrysmod/addons
