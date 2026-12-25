@@ -1,0 +1,284 @@
+-- Built-in support of gamemodes. Sandbox is the base: everything that needs
+-- nothing but Garry's Mod. DarkRP adds money and jobs; Helix adds characters
+-- (server/sv_helix.lua), money, inventory items, factions and classes.
+-- Another economy can connect through hooks, they are asked first:
+--   TalksmithQuests.GiveMoney(player, amount, run)  true: paid, false: failed
+--   TalksmithQuests.TakeMoney(player, amount, run)  true: taken, false: failed
+--   TalksmithQuests.GetMoney(player)                the player's money
+local Q = TalksmithQuests
+
+local function darkrp()
+    local meta = FindMetaTable("Player")
+    return DarkRP ~= nil or meta ~= nil and meta.addMoney ~= nil
+end
+local function helix()
+    return istable(ix) and istable(ix.char) and istable(ix.currency)
+end
+
+function Q.Mode()
+    return helix() and "helix" or darkrp() and "darkrp" or "sandbox"
+end
+Q.ModeNames = { sandbox = "Sandbox", darkrp = "DarkRP", helix = "Helix" }
+
+-- The Helix character in use, nil without Helix or before one is chosen.
+function Q.Character(ply)
+    if not helix() or not IsValid(ply) or not isfunction(ply.GetCharacter) then
+        return nil
+    end
+    return ply:GetCharacter() or nil
+end
+
+-- MONEY -----------------------------------------------------------------------
+local function hooked(name)
+    local hooks = hook.GetTable()[name]
+    return hooks ~= nil and next(hooks) ~= nil
+end
+
+function Q.MoneySupported()
+    return hooked("TalksmithQuests.GiveMoney") or Q.Mode() ~= "sandbox"
+end
+
+-- Taking and counting: an economy that only answers GiveMoney cannot do it.
+function Q.MoneyTakeSupported()
+    if hooked("TalksmithQuests.GiveMoney") or hooked("TalksmithQuests.TakeMoney") then
+        return hooked("TalksmithQuests.TakeMoney") and hooked("TalksmithQuests.GetMoney")
+    end
+    return Q.Mode() ~= "sandbox"
+end
+
+function Q.FormatMoney(amount)
+    if DarkRP and DarkRP.formatMoney then
+        return DarkRP.formatMoney(amount)
+    end
+    if helix() and isfunction(ix.currency.Get) then
+        return ix.currency.Get(amount)
+    end
+    return "$" .. (string.Comma and string.Comma(amount) or tostring(amount))
+end
+
+function Q.GetMoney(ply)
+    local amount = hook.Run("TalksmithQuests.GetMoney", ply)
+    if amount == nil then
+        local character = Q.Character(ply)
+        if character then
+            amount = character:GetMoney()
+        elseif isfunction(ply.getDarkRPVar) then
+            amount = ply:getDarkRPVar("money")
+        end
+    end
+    return tonumber(amount) or 0
+end
+
+function Q.GiveMoney(ply, amount, run)
+    local paid = hook.Run("TalksmithQuests.GiveMoney", ply, amount, run)
+    if paid ~= nil then
+        return paid ~= false
+    end
+    if isfunction(ply.addMoney) then
+        ply:addMoney(amount)
+        return true
+    end
+    local character = Q.Character(ply)
+    return character ~= nil and character:GiveMoney(amount) ~= false
+end
+
+function Q.TakeMoney(ply, amount, run)
+    if amount <= 0 then
+        return true
+    end
+    local taken = hook.Run("TalksmithQuests.TakeMoney", ply, amount, run)
+    if taken ~= nil then
+        return taken ~= false
+    end
+    if Q.GetMoney(ply) < amount then
+        return false
+    end
+    if isfunction(ply.addMoney) then
+        ply:addMoney(-amount)
+        return true
+    end
+    local character = Q.Character(ply)
+    return character ~= nil and character:TakeMoney(amount) ~= false
+end
+
+-- INVENTORY ITEMS (Helix) -------------------------------------------------------
+function Q.ItemsSupported()
+    return helix() and istable(ix.item) and istable(ix.item.list)
+end
+
+function Q.GameItem(id)
+    return Q.ItemsSupported() and isstring(id) and ix.item.list[id] or nil
+end
+
+function Q.GameItemName(id)
+    local item = Q.GameItem(id)
+    return item and isstring(item.name) and item.name ~= "" and item.name or tostring(id)
+end
+
+function Q.GameItemID(value)
+    return isstring(value) and #value >= 1 and #value <= 128 and value:match("^[%w_%-%.]+$") ~= nil
+end
+
+-- What a quest may take: never something worn or a bag with things inside.
+local function removable(ply, id)
+    local character = Q.Character(ply)
+    local inventory = character and character:GetInventory()
+    local result = {}
+    if not inventory or not Q.GameItem(id) then
+        return result, inventory
+    end
+    for _, item in pairs(inventory:GetItemsByUniqueID(id)) do
+        local bag = item.isBag and ix.item.inventories[item:GetData("id")]
+        if not item:GetData("equip") and not (bag and next(bag:GetItems()) ~= nil) then
+            result[#result + 1] = item
+        end
+    end
+    return result, inventory
+end
+
+function Q.CountItems(ply, id)
+    return #removable(ply, id)
+end
+
+function Q.TakeItems(ply, id, amount)
+    local items = removable(ply, id)
+    if #items < amount then
+        return false
+    end
+    for index = 1, amount do
+        items[index]:Remove()
+    end
+    return true
+end
+
+-- A full inventory must not cost the player the reward or fail the quest: what
+-- does not fit is dropped next to the character, as Helix itself does.
+function Q.GiveItems(ply, id, amount)
+    local _, inventory = removable(ply, id)
+    if not inventory or not Q.GameItem(id) then
+        return false
+    end
+    local dropped = 0
+    for _ = 1, amount do
+        if not inventory:Add(id, 1) then
+            dropped = dropped + 1
+            ix.item.Spawn(id, ply:GetPos() + ply:GetForward() * 24 + Vector(0, 0, 16 + dropped % 8 * 4))
+        end
+    end
+    return true, dropped
+end
+
+-- JOBS, FACTIONS, CLASSES -------------------------------------------------------
+local function addKey(keys, value)
+    if isstring(value) and value ~= "" then
+        keys[Q.Lower(value)] = true
+    end
+end
+
+-- A player matches by the DarkRP job command, the Helix faction or class ID,
+-- or the team name. The comparison ignores letter case.
+function Q.PlayerJobKeys(ply)
+    local keys = {}
+    if not IsValid(ply) then
+        return keys
+    end
+    local teamID = ply:Team()
+    local job = RPExtraTeams and RPExtraTeams[teamID]
+    addKey(keys, istable(job) and job.command)
+    addKey(keys, team and team.GetName and team.GetName(teamID))
+    local character = Q.Character(ply)
+    if character then
+        local faction = ix.faction and ix.faction.indices[ply:Team()]
+        local class = ix.class and ix.class.list[character:GetClass()]
+        for _, info in ipairs({ faction or {}, class or {} }) do
+            addKey(keys, info.uniqueID)
+            addKey(keys, info.name)
+        end
+    end
+    return keys
+end
+
+-- For the editor: what can be chosen in "Who can take the quest".
+function Q.JobList()
+    local result = {}
+    if helix() and ix.faction and istable(ix.faction.indices) then
+        for _, faction in pairs(ix.faction.indices) do
+            result[#result + 1] = { name = faction.name, command = faction.uniqueID, team = faction.index, kind = "faction" }
+        end
+        for _, class in pairs(ix.class and ix.class.list or {}) do
+            result[#result + 1] = { name = class.name, command = class.uniqueID, kind = "class" }
+        end
+    else
+        for id, info in pairs(team.GetAllTeams()) do
+            local job = RPExtraTeams and RPExtraTeams[id]
+            if isnumber(id) and id > 0 and id < 1000 and istable(info) and isstring(info.Name) then
+                result[#result + 1] = { name = info.Name, command = istable(job) and job.command or nil, category = istable(job) and job.category or nil, team = id }
+            end
+        end
+    end
+    table.sort(result, function(a, b)
+        if (a.kind or "") ~= (b.kind or "") then
+            return a.kind == "faction"
+        end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return result
+end
+
+-- What an action, a reward or a condition needs from the server. Returns the
+-- reason in words when the server does not have it.
+function Q.MissingSupport(definition, params)
+    local need = istable(definition) and definition.requires
+    if need == "money" and not Q.MoneyTakeSupported() then
+        return Q.L("The server has no money that quests can check and take: DarkRP or Helix is needed")
+    end
+    if need == "items" then
+        if not Q.ItemsSupported() then
+            return Q.L("Inventory items need Helix")
+        end
+        if not Q.GameItem((params or {}).item) then
+            return Q.L("There is no such item on the server: %s", tostring((params or {}).item))
+        end
+    end
+end
+
+-- HANDING OVER ------------------------------------------------------------------
+-- The "Hand over" goal takes the quest's own items (no source), inventory
+-- items of the character or money.
+Q.DeliverySources = { "inventory", "money" }
+
+function Q.DeliveryNeeds(objective)
+    if objective.source == "money" then
+        return { requires = "money" }
+    elseif objective.source == "inventory" then
+        return { requires = "items" }
+    end
+end
+
+function Q.CanDeliver(ply, run, objective)
+    if objective.source == "money" then
+        return Q.GetMoney(ply) >= objective.target
+    elseif objective.source == "inventory" then
+        return Q.CountItems(ply, objective.item) >= objective.target
+    end
+    return (run.inventory[objective.item] or 0) >= objective.target
+end
+
+-- A test run checks the goal, but leaves the author's own things alone.
+function Q.TakeDelivery(ply, run, objective)
+    if objective.source == "money" then
+        return run.test == true or Q.TakeMoney(ply, objective.target, run)
+    elseif objective.source == "inventory" then
+        return run.test == true or Q.TakeItems(ply, objective.item, objective.target)
+    end
+    run.inventory[objective.item] = run.inventory[objective.item] - objective.target
+    return true
+end
+
+function Q.DeliveryText(objective)
+    if objective.source == "money" then
+        return Q.FormatMoney(objective.target)
+    elseif objective.source == "inventory" then
+        return Q.GameItemName(objective.item) .. " ×" .. objective.target
+    end
+end

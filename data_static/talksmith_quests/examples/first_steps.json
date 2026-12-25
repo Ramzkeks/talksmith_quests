@@ -1,0 +1,83 @@
+{
+  "schema": 2,
+  "id": "first_steps",
+  "meta": {
+    "title": "Первые шаги",
+    "description": "Примите задание, подождите 5 секунд и сдайте его через журнал.",
+    "author": "TalkSmith",
+    "revision": 0
+  },
+  "settings": {
+    "map": "gm_construct",
+    "offer": "",
+    "turnin": "",
+    "auto_complete": false,
+    "allow_abandon": true,
+    "repeatable": true,
+    "cooldown": 30,
+    "time_limit": 120,
+    "death": "keep",
+    "disconnect": "pause",
+    "team_change": "keep",
+    "prerequisites": []
+  },
+  "start": "start",
+  "nodes": {
+    "start": {
+      "type": "Start",
+      "title": "Start",
+      "x": 0,
+      "y": 80,
+      "edges": {
+        "done": "stage"
+      },
+      "events": {}
+    },
+    "stage": {
+      "type": "Stage",
+      "title": "Ожидание",
+      "x": 280,
+      "y": 80,
+      "edges": {
+        "done": "reward"
+      },
+      "events": {},
+      "mode": "all",
+      "required": 1,
+      "objectives": [
+        {
+          "id": "wait",
+          "type": "timer",
+          "title": "Подождите 5 секунд",
+          "target": 5
+        }
+      ]
+    },
+    "reward": {
+      "type": "Reward",
+      "title": "Reward",
+      "x": 560,
+      "y": 80,
+      "edges": {
+        "done": "success"
+      },
+      "events": {},
+      "effects": [
+        {
+          "id": "armor",
+          "params": {
+            "amount": 10
+          }
+        }
+      ]
+    },
+    "success": {
+      "type": "Success",
+      "title": "Success",
+      "x": 840,
+      "y": 80,
+      "edges": {},
+      "events": {}
+    }
+  }
+}

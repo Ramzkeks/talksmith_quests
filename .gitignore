@@ -1,0 +1,13 @@
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+*.gma
+node_modules/
+__pycache__/
+
+# Local development files
+tests/
+/.stylua.toml
+/addon.json
