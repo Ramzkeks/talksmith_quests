@@ -242,6 +242,59 @@ function Q.MissingSupport(definition, params)
     end
 end
 
+function Q.ParseClock(text)
+    if not isstring(text) then
+        return nil
+    end
+    local hours, minutes, half = string.match(string.lower(string.Trim(text)), "^(%d%d?):(%d%d)%s*([ap]?m?)$")
+    hours, minutes = tonumber(hours), tonumber(minutes)
+    if not hours or minutes > 59 then
+        return nil
+    end
+    if half == "am" or half == "pm" then
+        if hours < 1 or hours > 12 then
+            return nil
+        end
+        hours = hours % 12 + (half == "pm" and 12 or 0)
+    elseif half ~= "" or hours > 23 then
+        return nil
+    end
+    return hours * 60 + minutes
+end
+
+function Q.ClockText(minutes)
+    minutes = math.floor(minutes) % 1440
+    return string.format("%02d:%02d", math.floor(minutes / 60), minutes % 60)
+end
+
+function Q.ClockSupported()
+    return istable(StormFox2) and istable(StormFox2.Time) and isfunction(StormFox2.Time.Get)
+end
+
+function Q.GameClock()
+    if not Q.ClockSupported() then
+        return nil
+    end
+    local ok, minutes = pcall(StormFox2.Time.Get)
+    return ok and Q.IsFinite(minutes) and minutes % 1440 or nil
+end
+
+function Q.HoursOpen(settings)
+    local from, to = Q.ParseClock(settings.hours_from), Q.ParseClock(settings.hours_to)
+    if not from or not to or from == to then
+        return true
+    end
+    local now = Q.GameClock()
+    if not now then
+        return false, Q.L("The hours of this quest need StormFox 2. Please tell an administrator")
+    end
+    local open = from < to and now >= from and now < to or from > to and (now >= from or now < to)
+    if open then
+        return true
+    end
+    return false, Q.L("Available from %s to %s", Q.ClockText(from), Q.ClockText(to))
+end
+
 -- HANDING OVER ------------------------------------------------------------------
 -- The "Hand over" goal takes the quest's own items (no source), inventory
 -- items of the character or money.

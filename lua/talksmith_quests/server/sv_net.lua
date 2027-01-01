@@ -116,6 +116,10 @@ local rewardLabels = {
     ammo = function(p) return Q.L("Ammo %s ×%s", Q.AmmoName(p.ammo), tostring(p.amount)) end,
     weapon = function(p) return Q.WeaponName(p.class) end,
     money = function(p) return Q.FormatMoney(p.amount or 0) end,
+    reward_entity = function(p)
+        local count = p.count or 1
+        return Q.RewardEntityName(p) .. (count > 1 and " ×" .. tostring(count) or "")
+    end,
     give_item = function(p) return Q.GameItemName(p.item) .. " ×" .. tostring(p.amount or 1) end,
 }
 -- Steps in the order a player meets them (every branch, breadth first).
@@ -463,6 +467,7 @@ local function editorData(ply, extra)
     extra.references.jobs = Q.JobList()
     extra.references.money = Q.MoneySupported()
     extra.references.money_take = Q.MoneyTakeSupported()
+    extra.references.clock = Q.ClockSupported()
     if Q.Bridge and Q.Bridge.RefreshQuestOptions then
         Q.Bridge.RefreshQuestOptions()
     end

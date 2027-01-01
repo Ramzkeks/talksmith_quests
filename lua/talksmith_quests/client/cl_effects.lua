@@ -127,8 +127,7 @@ hook.Add("HUDPaint", "TalksmithQuests.EffectHints", function()
         draw.SimpleText(Q.L("Space · skip"), "Talksmith_HUD_Notice", ScrW() / 2, ScrH() - 40, theme.muted, TEXT_ALIGN_CENTER)
     end
 
-    local markers = GetConVar("talksmith_quest_markers")
-    if markers and not markers:GetBool() then
+    if C.GoalMarkersEnabled and not C.GoalMarkersEnabled() then
         return
     end
     local count = 0

@@ -32,6 +32,7 @@ local PAGES = {
         '"Give the reward right after the last goal": turn it off and the player has to come back and hand the quest in.',
         "The time limit, repeats and the pause between them, death, disconnecting and changing team are set here too.",
         '"Access conditions": quests to finish first, quests that lock this one, and the jobs that may take it.',
+        'With StormFox 2 a quest can have hours: "Main", "Access conditions". For example, a night shift from 22:00 to 06:00.',
         "A category groups quests in the journal and in the list on the left.",
     } },
     { id = "goals", group = "The quest", head = "Goals and steps", body = {
@@ -65,6 +66,7 @@ local PAGES = {
     { id = "rewards", group = "The quest", head = "Rewards", body = {
         "The reward is given once, when the quest is completed. You can add several.",
         "Available: health, armor, ammo, weapons, DarkRP or Helix money, Helix items and a server command.",
+        '"Object in the world" puts a real object at a point of the map: for the winner only or for everyone.',
         "Only a superadmin can save and publish a server command.",
         "If a reward could not be given, the player sees a message and the attempt is written to the server log.",
     } },
@@ -100,7 +102,7 @@ local PAGES = {
         '"Limits": how many quests a player can do at once.',
         '"Access rights": which groups may edit, publish, test and place NPCs.',
         '"Actions and rewards": what quest authors are allowed to use.',
-        '"Appearance": colours, HUD look and sounds for all players.',
+        '"Appearance": colours, HUD look, world markers and sounds for all players.',
     } },
     { id = "player", group = "More", head = "What the player sees", body = {
         "The journal opens with the talksmith_quests command. It lists available, active and finished quests.",

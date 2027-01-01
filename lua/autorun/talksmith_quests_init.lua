@@ -21,6 +21,8 @@ local server = {
     "server/sv_helix.lua",
     "server/sv_features.lua",
     "server/sv_integrations.lua",
+    "server/sv_rewards.lua",
+    "server/sv_hours.lua",
     "server/sv_movement.lua",
     "server/sv_navtest.lua",
     "server/sv_net.lua",

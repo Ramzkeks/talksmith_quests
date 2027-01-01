@@ -414,6 +414,7 @@ TalksmithQuests.StyleDefaults = {
     background = "0D1113", text = "EBEFED",
     hud_opacity = 80, hud_scale = 100, hud_side = "right",
     banner = true, banner_time = 4,
+    npc_markers = true, npc_marker_distance = 38, goal_markers = true,
     sound_volume = 80,
     sounds = {
         accept = "talksmith/quests/accept.wav", stage = "talksmith/quests/stage.wav",
@@ -436,12 +437,14 @@ function TalksmithQuests.NormalizeStyle(input)
         local _, _, _, hex = Q.HexColor(input[key])
         if hex then out[key] = hex end
     end
-    for key, range in pairs({ hud_opacity = { 20, 100 }, hud_scale = { 70, 150 }, banner_time = { 2, 10 }, sound_volume = { 0, 100 } }) do
+    for key, range in pairs({ hud_opacity = { 20, 100 }, hud_scale = { 70, 150 }, banner_time = { 2, 10 }, sound_volume = { 0, 100 }, npc_marker_distance = { 5, 150 } }) do
         local value = tonumber(input[key])
         if Q.IsFinite(value) then out[key] = math.Clamp(math.floor(value), range[1], range[2]) end
     end
     if input.hud_side == "left" or input.hud_side == "right" then out.hud_side = input.hud_side end
-    if isbool(input.banner) then out.banner = input.banner end
+    for _, key in ipairs({ "banner", "npc_markers", "goal_markers" }) do
+        if isbool(input[key]) then out[key] = input[key] end
+    end
     for key in pairs(out.sounds) do
         local path = istable(input.sounds) and input.sounds[key]
         -- Empty means silent; otherwise a relative path inside sound/.

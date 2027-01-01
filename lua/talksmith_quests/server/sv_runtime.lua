@@ -308,6 +308,12 @@ function R.Available(ply, definition, testing)
     if not testing and not Q.JobAllowed(ply, definition.settings) then
         return false, Q.L("Not available to your job")
     end
+    if not testing then
+        local open, why = Q.HoursOpen(definition.settings)
+        if not open then
+            return false, why
+        end
+    end
     if Q.Bridge and Q.Bridge.MissingDialogue and Q.Bridge.MissingDialogue(definition) then
         return false, Q.L("The dialogue of this quest was deleted. Please tell an administrator")
     end

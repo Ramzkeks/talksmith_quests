@@ -100,8 +100,16 @@ local function taken(entity, position, others)
     return false
 end
 
+R.RewardEntities = R.RewardEntities or {}
+
 local function separate(entity, run)
     local strangers, solid = {}, {}
+    for other in pairs(R.RewardEntities) do
+        if other ~= entity and IsValid(other) then
+            solid[#solid + 1] = other
+            strangers[#strangers + 1] = other
+        end
+    end
     for other, owner in pairs(R.Owned) do
         if other ~= entity and IsValid(other) and not other.TSQDying and not other.TSQCleaning then
             solid[#solid + 1] = other
@@ -127,7 +135,7 @@ local function separate(entity, run)
             maxs = maxs,
             mask = MASK_SOLID,
             filter = function(hit)
-                return not (hit:IsPlayer() or hit:IsNPC() or R.Owned[hit])
+                return not (hit:IsPlayer() or hit:IsNPC() or R.Owned[hit] or R.RewardEntities[hit])
             end,
         })
     end
@@ -201,6 +209,24 @@ local function follow(entity, player, reach)
         entity:SetSchedule(SCHED_FORCED_GO_RUN)
     end
 end
+
+function R.ApplyLook(entity, params)
+    entity:SetSkin(params.skin)
+    local group = 0
+    for value in params.bodygroups:gmatch("%d+") do
+        entity:SetBodygroup(group, tonumber(value))
+        group = group + 1
+    end
+    if params.material ~= "" then
+        entity:SetMaterial(params.material)
+    end
+    entity:SetColor(Color(params.red, params.green, params.blue, params.alpha))
+    if params.alpha < 255 then
+        entity:SetRenderMode(RENDERMODE_TRANSCOLOR)
+    end
+end
+
+R.Separate = separate
 
 function R.CreateFeatureSpawn(player, run, spawn, key)
     if spawn.removed or run.definition.settings.map ~= game.GetMap() or Q.DisabledActions and Q.DisabledActions[spawn.kind] then
@@ -282,19 +308,7 @@ function R.CreateFeatureSpawn(player, run, spawn, key)
     if not params.frozen then
         separate(entity, run)
     end
-    entity:SetSkin(params.skin)
-    local group = 0
-    for value in params.bodygroups:gmatch("%d+") do
-        entity:SetBodygroup(group, tonumber(value))
-        group = group + 1
-    end
-    if params.material ~= "" then
-        entity:SetMaterial(params.material)
-    end
-    entity:SetColor(Color(params.red, params.green, params.blue, params.alpha))
-    if params.alpha < 255 then
-        entity:SetRenderMode(RENDERMODE_TRANSCOLOR)
-    end
+    R.ApplyLook(entity, params)
     if params.health and params.health > 0 then
         entity:SetHealth(params.health)
         entity:SetMaxHealth(params.health)

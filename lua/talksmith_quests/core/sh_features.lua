@@ -80,6 +80,22 @@ Q.FeatureActions.spawn_entity = {
     hint = "You can create props and registered SENTs. Durability makes it possible to use the \"Destroy objects\" goal.",
 }
 
+local trophy = spawnFields("item_healthkit")
+trophy.tag = nil
+trophy.cleanup = nil
+trophy.count.max = 8
+trophy.title = stringField("Name for the player · empty: automatic", "", 64)
+trophy.owner = stringField("Who can take it", "winner", 16, { "winner", "everyone" })
+trophy.lifetime = numberField("Disappears after, sec · 0: stays", 600, 0, 86400)
+trophy.frozen = booleanField("Freeze physics", false)
+
+Q.FeatureActions.reward_entity = {
+    title = "Object in the world",
+    reward = true,
+    fields = trophy,
+    hint = "Appears at the point when the quest is completed and stays after it. Class: prop_physics, a weapon, an item such as item_healthkit or an installed SENT. A map change removes it. Up to 16 such objects per player: the oldest one gives way.",
+}
+
 local vehicle = spawnFields("Jeep")
 vehicle.source = stringField("Vehicle source", "vehicle_list", 32, { "vehicle_list", "scripted" })
 vehicle.count = nil
@@ -291,7 +307,7 @@ Q.FeatureActions.console_command = {
 for id in pairs(Q.FeatureActions) do
     if id ~= "console_command" then
         local actionID = id
-        Q.RegisterProvider("action", actionID, {
+        Q.RegisterProvider(Q.FeatureActions[id].reward and "reward" or "action", actionID, {
             validate = function(params)
                 return Q.ValidateFeatureAction(actionID, params)
             end,
@@ -391,6 +407,10 @@ local actionValidators = {
         local needsModel = params.class == "prop_physics"
         return Q.SpawnClassAllowed(params.class, "entity") and (not needsModel or params.model ~= "")
     end,
+    reward_entity = function(params)
+        local needsModel = params.class == "prop_physics" or params.class == "prop_dynamic"
+        return Q.RewardClassAllowed(params.class) and (not needsModel or params.model ~= "") and not params.title:find("[%c]")
+    end,
     spawn_vehicle = function(params)
         return Q.VehicleClassAllowed(params.class, params.source)
     end,
@@ -447,6 +467,39 @@ function Q.SpawnClassAllowed(class, kind)
         return false
     end
     return class == "prop_physics" or class == "prop_dynamic" or scripted_ents and scripted_ents.GetStored(class) ~= nil
+end
+
+function Q.RewardClassAllowed(class)
+    if Q.SpawnClassAllowed(class, "entity") then
+        return true
+    end
+    if not isstring(class) or #class > 128 or not class:match("^[%w_]+$") then
+        return false
+    end
+    for key, entry in pairs(list and list.Get("SpawnableEntities") or {}) do
+        if key == class or istable(entry) and entry.ClassName == class then
+            return true
+        end
+    end
+    return class ~= "gmod_tool" and class ~= "gmod_camera" and Q.WeaponClassAllowed(class)
+end
+
+function Q.RewardEntityName(params)
+    if isstring(params.title) and string.Trim(params.title) ~= "" then
+        return params.title
+    end
+    local class = tostring(params.class or "")
+    local stored = scripted_ents and scripted_ents.GetStored(class)
+    local listed = list and (list.Get("SpawnableEntities") or {})[class]
+    for _, name in ipairs({ stored and stored.t and stored.t.PrintName or "", listed and listed.PrintName or "" }) do
+        if isstring(name) and name ~= "" and string.sub(name, 1, 1) ~= "#" then
+            return name
+        end
+    end
+    if Q.WeaponClassAllowed(class) then
+        return Q.WeaponName(class)
+    end
+    return Q.L("Object")
 end
 
 function Q.VehicleClassAllowed(class, source)

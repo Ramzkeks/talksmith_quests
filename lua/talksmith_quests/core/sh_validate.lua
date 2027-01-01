@@ -169,6 +169,20 @@ function Q.Definitions.Validate(d, draft, live, stored)
     if s.jobs_mode ~= nil and not Q.InList(s.jobs_mode, { "allow", "deny" }) then
         err("settings.jobs_mode", Q.L("Choose: only these jobs or all except them"))
     end
+    if s.hours_from ~= nil or s.hours_to ~= nil then
+        local from, to = Q.ParseClock(s.hours_from), Q.ParseClock(s.hours_to)
+        for key, minutes in pairs({ hours_from = from or false, hours_to = to or false }) do
+            if not minutes then
+                err("settings." .. key, Q.L("Fill in both hours as HH:MM, for example 22:00"))
+            end
+        end
+        if from and from == to then
+            err("settings.hours_to", Q.L("The hours are the same: clear both fields for a quest without hours"))
+        end
+        if SERVER and not stored and not Q.ClockSupported() then
+            err("settings.hours_from", Q.L("Hours work with StormFox 2. It was not found on the server."))
+        end
+    end
     for _, key in ipairs({ "repeatable", "auto_complete", "allow_abandon" }) do
         if not isbool(s[key]) then
             err("settings." .. key, Q.L("Choose \"yes\" or \"no\""))

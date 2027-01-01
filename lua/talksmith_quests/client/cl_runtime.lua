@@ -950,7 +950,7 @@ hook.Add("HUDPaint", "TalksmithQuests.HUD", function()
     if not quest then
         return
     end
-    if markers:GetBool() and (not quest.map or quest.map == game.GetMap()) then
+    if C.GoalMarkersEnabled() and (not quest.map or quest.map == game.GetMap()) then
         C.DrawQuestMarkers(ply, quest)
     end
 end)
@@ -1182,8 +1182,33 @@ hook.Add("Think", "TalksmithQuests.JournalRefresh", function()
     end
 end)
 
+function C.GoalMarkersEnabled()
+    return markers:GetBool() and C.Style.goal_markers ~= false
+end
+
+function C.OfferMarkersEnabled()
+    return markers:GetBool() and C.Style.npc_markers ~= false
+end
+
+local markerBlockers = bit.bor(CONTENTS_SOLID, CONTENTS_MOVEABLE, CONTENTS_OPAQUE, CONTENTS_GRATE, CONTENTS_MONSTER)
+
+function C.OfferMarkerVisible(ply, ent, point)
+    local eye = ply:EyePos()
+    local vehicle = ply:GetVehicle()
+    local body = IsValid(vehicle) and vehicle:GetParent() or nil
+    local function blocks(hit)
+        return hit ~= ent and hit ~= vehicle and hit ~= body and not hit:IsPlayer() and not hit:IsNPC()
+    end
+    for _, target in ipairs({ point, ent:WorldSpaceCenter() }) do
+        if not util.TraceLine({ start = eye, endpos = target, filter = blocks, mask = markerBlockers }).Hit then
+            return true
+        end
+    end
+    return false
+end
+
 hook.Add("HUDPaint", "TalksmithQuests.OfferMarkers", function()
-    if not markers:GetBool() or not IsValid(LocalPlayer()) then
+    if not C.OfferMarkersEnabled() or not IsValid(LocalPlayer()) then
         return
     end
     local offers = {}
@@ -1202,11 +1227,12 @@ hook.Add("HUDPaint", "TalksmithQuests.OfferMarkers", function()
         end
     end
     local count = 0
+    local reach = (C.Style.npc_marker_distance or 38) / 0.0254
     for _, class in ipairs(classes) do
         for _, ent in ipairs(ents.FindByClass(class)) do
             if
                 count < math.Clamp(markerLimit:GetInt(), 0, 12)
-                and LocalPlayer():GetPos():DistToSqr(ent:GetPos()) < 1500 ^ 2
+                and LocalPlayer():GetPos():DistToSqr(ent:GetPos()) < reach ^ 2
                 and offers[C.Identity(ent)]
             then
                 -- Sits above the name (or the board's sign), never on top of it.
@@ -1216,8 +1242,9 @@ hook.Add("HUDPaint", "TalksmithQuests.OfferMarkers", function()
                 if ent:GetNWString("TSQIdentity") == "" and speakers and speakers.GetNameOffset then
                     offset, lift = speakers.GetNameOffset(ent), 50
                 end
-                local p = (ent:GetPos() + Vector(0, 0, offset)):ToScreen()
-                if p.visible then
+                local point = ent:GetPos() + Vector(0, 0, offset)
+                local p = point:ToScreen()
+                if p.visible and C.OfferMarkerVisible(LocalPlayer(), ent, point) then
                     -- Same badge as objective markers, smaller: a quest is offered here.
                     local T = Q.Theme
                     local u = hudScale()
@@ -1363,7 +1390,7 @@ end)
 -- Boards with quests for this player glow softly in the accent color.
 hook.Add("PreDrawHalos", "TalksmithQuests.BoardHalo", function()
     local ply = LocalPlayer()
-    if not IsValid(ply) or not markers:GetBool() then
+    if not IsValid(ply) or not C.OfferMarkersEnabled() then
         return
     end
     local glowing = {}

@@ -158,6 +158,8 @@ for id, title in pairs({
     random = "Random step",
     condition = "By a condition",
     vehicle_list = "Sandbox list",
+    winner = "Only the player who finished the quest",
+    everyone = "Any player",
     own = "Its own (\"Model\" field)",
     offer = "Same as the quest NPC",
     walk = "Walk",
@@ -492,7 +494,7 @@ local settingPlaces = Q.Localize({
     map = "map", offer = "NPC or board", turnin = "Hand-in NPC", turnin_dialogue = "hand-in dialogue", cooldown = "pause between repeats",
     time_limit = "time for the whole quest", disconnect = "player disconnects", death = "player death", team_change = "team change",
     prerequisites = "required quests", exclusive = "locking quests", category = "journal category", jobs = "jobs", jobs_mode = "jobs",
-    repeatable = "repeats", auto_complete = "giving the reward", allow_abandon = "abandoning the quest", closed = "closed quest",
+    hours_from = "hours", hours_to = "hours", repeatable = "repeats", auto_complete = "giving the reward", allow_abandon = "abandoning the quest", closed = "closed quest",
 }, true)
 function E.IssuePlace(path)
     path = path or ""
@@ -1933,6 +1935,7 @@ local effectIcons = {
     spawn = "hud-package",
     spawn_npc = "user-plus",
     spawn_entity = "hud-package",
+    reward_entity = "hud-package",
     spawn_vehicle = "hud-arrow-square-in",
     move_npc = "hud-arrow-fat-right",
     npc_relationship = "user-focus",
@@ -1960,7 +1963,7 @@ local actionGroups = Q.Localize({
     { "Messages and effects", { "notice", "music", "stop_music", "camera", "stop_camera" } },
     { "Player", { "money", "take_money", "give_item", "take_item", "health", "armor", "set_health", "set_armor", "teleport", "respawn_point", "track_player", "untrack_player" } },
     { "Weapon", { "weapon", "ammo", "remove_weapon", "strip_weapons", "restore_weapons" } },
-    { "World and NPCs", { "spawn", "spawn_npc", "spawn_entity", "spawn_vehicle", "move_npc", "npc_relationship", "cleanup", "remove_entities", "remove_vehicle" } },
+    { "World and NPCs", { "spawn", "spawn_npc", "spawn_entity", "spawn_vehicle", "move_npc", "npc_relationship", "cleanup", "remove_entities", "remove_vehicle", "reward_entity" } },
     { "Quest logic", { "add_time", "manage_time", "set_variable", "quest_event", "console_command" } },
 })
 
@@ -2051,6 +2054,9 @@ local function effectSummary(effect)
     end
     if (effect.id == "give_item" or effect.id == "take_item") and (p.item or "") ~= "" then
         return Q.GameItemName(p.item) .. " ×" .. tostring(p.amount or 1)
+    end
+    if effect.id == "reward_entity" then
+        return Q.RewardEntityName(p) .. ((p.count or 1) > 1 and " ×" .. p.count or "")
     end
     local value = p.amount and (Q.L("Count: %s", p.amount)) or p.class or p.text or p.command
     return value and tostring(value) or Q.L("Click to set up")
@@ -2956,6 +2962,20 @@ local function buildInspector()
                     RunConsoleCommand("talksmith_quest_banner_test")
                 end, { icon = "play" })
             end)
+            heading(Q.L("World markers"))
+            columns(function()
+                switchRow(Q.L("Icons above quest NPCs and boards"), style.npc_markers, function(value)
+                    style.npc_markers = value
+                    preview()
+                end)
+                switchRow(Q.L("Goal markers"), style.goal_markers, function(value)
+                    style.goal_markers = value
+                    preview()
+                end)
+            end, function()
+                styleSlider(Q.L("Distance of the icons above NPCs, m"), "npc_marker_distance", 5, 150)
+            end)
+            info(Q.L("Turned off here, they are hidden for all players. The icons above NPCs are not seen through walls."))
             heading(Q.L("Sounds"))
             styleSlider(Q.L("Volume, %"), "sound_volume", 0, 100)
             local soundLabels = {
@@ -3337,6 +3357,9 @@ local function buildInspector()
                         "source",
                         "item",
                         "class",
+                        "title",
+                        "owner",
+                        "lifetime",
                         "tag",
                         "appearance",
                         "model",
@@ -3722,6 +3745,25 @@ local function buildInspector()
             end
             info(#jobs == 0 and (factions and Q.L("Characters of any faction can take the quest.") or Q.L("Players of any job can take the quest."))
                 or ((d.settings.jobs_mode == "deny" and Q.L("Cannot take it: ") or Q.L("Only these can take it: ")) .. table.concat(jobs, ", ")))
+            local hours = { hours_from = d.settings.hours_from or "", hours_to = d.settings.hours_to or "" }
+            local hoursContext = formContext
+            formContext = {
+                record = snapshot,
+                change = function()
+                    for key, value in pairs(hours) do
+                        value = string.Trim(value)
+                        local minutes = Q.ParseClock(value)
+                        d.settings[key] = value ~= "" and (minutes and Q.ClockText(minutes) or value) or nil
+                    end
+                    changed()
+                end,
+                refresh = hoursContext.refresh,
+            }
+            field(Q.L("Available from, game time"), hours, "hours_from", nil, nil, Q.L("Empty: at any time. For example 22:00"))
+            field(Q.L("Available until, game time"), hours, "hours_to", nil, nil, Q.L("Empty: at any time. For example 06:00"))
+            formContext = hoursContext
+            info(references.clock == false and Q.L("Hours work with StormFox 2. It was not found on the server.")
+                or Q.L("The quest can be taken only between these hours of StormFox 2; 22:00 to 06:00 goes through midnight. A quest already taken goes on."))
             -- Journal groups: quests with the same category are listed together.
             pickerField(Q.L("Journal category"), d.settings, "category", nil, Q.L("Empty: \"Other quests\""), function()
                 local list, seen = {}, {}
