@@ -29,6 +29,14 @@ function Q.Position(p) return Vector(p.x or 0, p.y or 0, p.z or 0) end
 function Q.Placement(pos)
     return {map=game.GetMap(), x=math.Round(pos.x), y=math.Round(pos.y), z=math.Round(pos.z), radius=96}
 end
+Q.MaxItemPoints = 31
+function Q.ItemSpots(objective)
+    local spots = { objective.placement }
+    for _, point in ipairs(istable(objective.points) and objective.points or {}) do
+        spots[#spots + 1] = point
+    end
+    return spots
+end
 function Q.Outputs(node)
     if node.type == "Success" or node.type == "Fail" or node.type == "Comment" or node.type == "Group" then return {} end
     if node.type == "Condition" then return {"yes", "no"} end

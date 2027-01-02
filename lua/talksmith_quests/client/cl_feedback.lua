@@ -73,7 +73,7 @@ function C.Announce(previous, state)
                 C.Banner("complete", Q.L("QUEST COMPLETED"), old.title, old.rewards and old.rewards ~= "" and not old.test and (Q.L("Reward: %s", old.rewards)) or nil)
                 C.PlaySound("complete")
             elseif status == "failed" then
-                local why = Q.ReasonText(entry.reason)
+                local why = entry.text or Q.ReasonText(entry.reason)
                 C.Banner("fail", Q.L("QUEST FAILED"), old.title, why ~= "" and why or nil)
                 C.PlaySound("fail")
             elseif status == "expired" then

@@ -228,6 +228,27 @@ end
 
 R.Separate = separate
 
+function R.LiftFromFloor(entity, reach)
+    local origin = entity:GetPos()
+    local low = entity:WorldSpaceAABB().z
+    local function floorBelow(height)
+        local trace = util.TraceLine({
+            start = origin + Vector(0, 0, height),
+            endpos = Vector(origin.x, origin.y, math.min(low, origin.z) - 1),
+            mask = MASK_SOLID,
+            filter = function(hit)
+                return hit ~= entity and not (hit:IsPlayer() or hit:IsNPC() or R.Owned[hit] or R.RewardEntities[hit])
+            end,
+        })
+        return trace.Hit and not trace.StartSolid and trace.HitPos.z or nil
+    end
+    reach = math.Clamp(reach or 8, 8, 128)
+    local floor = floorBelow(8) or reach > 8 and floorBelow(reach)
+    if floor and floor > low - 0.5 then
+        entity:SetPos(origin + Vector(0, 0, floor - low + 2))
+    end
+end
+
 function R.CreateFeatureSpawn(player, run, spawn, key)
     if spawn.removed or run.definition.settings.map ~= game.GetMap() or Q.DisabledActions and Q.DisabledActions[spawn.kind] then
         return false
@@ -306,6 +327,7 @@ function R.CreateFeatureSpawn(player, run, spawn, key)
         entity:SetModel(params.model)
     end
     if not params.frozen then
+        R.LiftFromFloor(entity, spawn.reach)
         separate(entity, run)
     end
     R.ApplyLook(entity, params)
@@ -364,7 +386,7 @@ local function spawnGroup(player, run, params, key, kind)
         local params = Q.Copy(params)
         params.x = params.x + ((i - 1) % 4) * (params.spacing or 0)
         params.y = params.y + math.floor((i - 1) / 4) * (params.spacing or 0)
-        run.spawns[id] = { kind = kind, params = params, node = run.node, hostile = kind == "spawn_npc" and params.relationship == "hostile" or nil }
+        run.spawns[id] = { kind = kind, params = params, node = run.node, reach = math.max((i - 1) % 4, math.floor((i - 1) / 4)) * (params.spacing or 0), hostile = kind == "spawn_npc" and params.relationship == "hostile" or nil }
         if not R.CreateFeatureSpawn(player, run, run.spawns[id], id) then
             run.spawns[id].removed = true
             for entity, owner in pairs(R.Owned) do
@@ -968,6 +990,13 @@ function R.FeatureVehicleAllowed(player, run, objective)
 end
 
 function R.ObjectivePlacement(player, run, objective)
+    if objective.type == "collect" and istable(objective.points) and #objective.points > 0 then
+        for entity, owner in pairs(R.Owned) do
+            if owner.run == run.id and owner.objective == objective.id and owner.node == run.node and IsValid(entity) then
+                return Q.Placement(entity:GetPos())
+            end
+        end
+    end
     -- Authored destinations stay visible for escort and driving objectives.
     if objective.placement then
         return
@@ -1016,6 +1045,13 @@ function R.ObjectiveTargets(run, objective)
         found = R.Tagged(run, params.tag or "target")
     elseif objective.type == "vehicle" then
         found = R.Tagged(run, params.tag or "target", "vehicle")
+    elseif objective.type == "collect" and not objective.hidden then
+        for entity, owner in pairs(R.Owned) do
+            if owner.run == run.id and owner.objective == objective.id and owner.node == run.node and IsValid(entity) then
+                found[#found + 1] = entity
+            end
+        end
+        return {}, false, found
     end
     local indices = {}
     for index, entity in ipairs(found) do
@@ -1038,7 +1074,7 @@ local function updateTargets(player, progress)
             if (run.progress[objective.id] or 0) < objective.target then
                 local _, _, entities = R.ObjectiveTargets(run, objective)
                 for index, entity in ipairs(entities) do
-                    if index > 24 then
+                    if index > 32 then
                         break
                     end
                     list[#list + 1] = entity

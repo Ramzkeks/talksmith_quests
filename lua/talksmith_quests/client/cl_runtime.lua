@@ -515,7 +515,7 @@ local function translateState(state)
         end
     end
     for _, entry in ipairs(state.history or {}) do
-        entry.reason = Q.T(entry.reason)
+        entry.reason = entry.text or Q.T(entry.reason)
     end
     state.error = Q.T(state.error)
 end
@@ -1097,7 +1097,7 @@ function C.DrawQuestMarkers(ply, quest)
     local items = {}
     if hasCollect then
         for _, ent in ipairs(ents.FindByClass("talksmith_quest_item")) do
-            if ent:GetNWString("TSQRun") == quest.id then
+            if ent:GetNWString("TSQRun") == quest.id and not ent:GetNWBool("TSQHidden") then
                 items[#items + 1] = ent
             end
         end

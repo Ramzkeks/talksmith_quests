@@ -558,6 +558,13 @@ local function questCheck(context, params)
     return run ~= nil, run
 end
 
+function B.Refuse(player, reason)
+    if isstring(reason) and reason ~= "" then
+        R.Sync(player, reason)
+    end
+    return false
+end
+
 local actions = {
     offers = {
         name = "Quests: open the quest journal",
@@ -576,7 +583,11 @@ local actions = {
         params = { quest = quest },
         preflight = function(context, params)
             local definition = Q.Store.Published[params.quest]
-            return definition ~= nil and (R.Available(context.player, definition))
+            local available, reason = false, Q.L("The quest is not published")
+            if definition then
+                available, reason = R.Available(context.player, definition)
+            end
+            return available or B.Refuse(context.player, reason), reason
         end,
         run = function(context, params)
             return (R.Start(context.player, params.quest, context.actor, nil, true))
@@ -621,7 +632,11 @@ local actions = {
         params = { quest = quest },
         preflight = function(context, params)
             local run = findRun(context.player, params.quest)
-            return run ~= nil and run.status == "ready"
+            if run ~= nil and run.status == "ready" then
+                return true
+            end
+            local reason = run and Q.L("Not all goals of the quest are done yet") or Q.L("The quest is not taken")
+            return B.Refuse(context.player, reason), reason
         end,
         run = function(context, params)
             local run = findRun(context.player, params.quest)
@@ -631,11 +646,15 @@ local actions = {
     },
     fail = {
         name = "Quests: fail a quest",
-        params = { quest = quest },
+        description = "The text is shown to the player under \"QUEST FAILED\". Empty: the usual text.",
+        params = { quest = quest, text = { type = "string", max = 200, label = "Text for the player" } },
         run = function(context, params)
             local run = findRun(context.player, params.quest)
             if run then
+                local text = string.Trim(params.text or "")
+                run.fail_text = text ~= "" and text or nil
                 R.Interrupt(context.player, Q.Progress.Load(context.player), run, "fail", "failed", "dialogue")
+                run.fail_text = nil
             end
             return true
         end,
@@ -645,6 +664,7 @@ local actions = {
 local conditions = {
     can_start = {
         name = "Quests: can be taken",
+        excludes = { "quest.active", "quest.can_turn_in", "quest.taken" },
         run = function(context, params)
             local definition = Q.Store.Published[params.quest]
             return definition ~= nil and (R.Available(context.player, definition)) == true
@@ -652,26 +672,37 @@ local conditions = {
     },
     not_started = {
         name = "Quests: never taken",
+        excludes = { "quest.active", "quest.can_turn_in", "quest.taken", "quest.completed" },
         run = function(context, params)
             return findRun(context.player, params.quest) == nil and not Q.Conditions.completed.run(context.player, nil, params)
         end,
     },
+    taken = {
+        name = "Quests: taken (in progress or ready to hand in)",
+        excludes = { "quest.can_start", "quest.not_started" },
+        run = function(context, params)
+            return findRun(context.player, params.quest) ~= nil
+        end,
+    },
     active = {
-        name = "Quests: in progress",
+        name = "Quests: in progress, goals not done yet",
+        excludes = { "quest.can_turn_in", "quest.can_start", "quest.not_started" },
         run = function(context, params)
             local run = findRun(context.player, params.quest)
             return run ~= nil and run.status == "active"
         end,
     },
     can_turn_in = {
-        name = "Quests: ready to hand in",
+        name = "Quests: goals done, ready to hand in",
+        excludes = { "quest.active", "quest.can_start", "quest.not_started" },
         run = function(context, params)
             local run = findRun(context.player, params.quest)
             return run ~= nil and run.status == "ready"
         end,
     },
     completed = {
-        name = "Quests: completed",
+        name = "Quests: completed and handed in",
+        excludes = { "quest.not_started" },
         run = function(context, params)
             return Q.Conditions.completed.run(context.player, nil, params) == true
         end,
@@ -763,6 +794,7 @@ local function register()
         TS.Integrations.RegisterCondition("quest", id, {
             name = definition.name,
             params = definition.params or { quest = quest },
+            excludes = definition.excludes,
             run = definition.run,
         })
     end

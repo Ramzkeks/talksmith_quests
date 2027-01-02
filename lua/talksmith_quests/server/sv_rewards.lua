@@ -60,6 +60,7 @@ local function create(ply, params, index)
             phys:EnableMotion(false)
         end
     else
+        R.LiftFromFloor(entity, math.max(column, row) * params.spacing)
         R.Separate(entity, {})
     end
     if not rewards[entity].shared then

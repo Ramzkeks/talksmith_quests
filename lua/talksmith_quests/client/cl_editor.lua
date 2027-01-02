@@ -333,6 +333,13 @@ local function relink(steps, rewardID)
     end
 end
 
+local function addItemPoint(o, place)
+    o.points = o.points or {}
+    if #o.points < Q.MaxItemPoints then
+        o.points[#o.points + 1] = { map = place.map, x = place.x, y = place.y, z = place.z }
+    end
+end
+
 local function uniqueObjectiveID(d)
     local used = {}
     for _, node in pairs(d.nodes or {}) do
@@ -2810,7 +2817,8 @@ local function buildInspector()
         info(({
             helix = Q.L("Helix: quests, progress and rewards belong to the character. Money, inventory items, factions and classes are available."),
             darkrp = Q.L("DarkRP: money and jobs are available in goals, rewards and access conditions."),
-            sandbox = Q.L("Sandbox: all base goals and rewards work. Money needs DarkRP or Helix, inventory items need Helix."),
+            sandbox = Q.HasNMoney() and Q.L("Sandbox with nMoney2: all base goals and rewards work, money comes from nMoney2. Inventory items need Helix.")
+                or Q.L("Sandbox: all base goals and rewards work. Money needs DarkRP, Helix or nMoney2, inventory items need Helix."),
         })[Q.Mode()])
         info(references.dialogue
             and Q.L("TalkSmith Dialogue is connected: goals and hand-in can point to dialogue Actors, and dialogues have \"Quests: …\" actions and conditions.")
@@ -3099,6 +3107,69 @@ local function buildInspector()
         return
     end
     local d = E.doc
+    local function itemPoints(o)
+        local points = o.points or {}
+        heading(Q.L("More points for the items"))
+        info(Q.L("Items are spread over all points evenly. If there are more points than items, the extra points stay empty."))
+        for index, point in ipairs(points) do
+            local row = vgui.Create("DPanel", panel)
+            row:Dock(TOP)
+            row:SetTall(U(40))
+            row:DockMargin(0, 0, 0, U(6))
+            local away = math.sqrt((point.x - o.placement.x) ^ 2 + (point.y - o.placement.y) ^ 2 + (point.z - o.placement.z) ^ 2)
+            local text = Q.L("Point %s: %s m from the first one", index + 1, math.Round(away * 0.0254, 1))
+            row.Paint = function(_, w, h)
+                draw.RoundedBox(4, 0, 0, w, h, Q.Theme.field)
+                draw.SimpleText(Q.Fit(text, "Talksmith_E_Body", w - U(56)), "Talksmith_E_Body", U(12), h / 2, Q.Theme.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            end
+            local remove = Q.Button(row, "", function()
+                snapshot()
+                table.remove(o.points, index)
+                if #o.points == 0 then
+                    o.points = nil
+                end
+                changed()
+                E.Inspect()
+            end, U(40), { danger = true, quiet = true, icon = "trash" })
+            remove:Dock(RIGHT)
+            Q.UI.SetTooltip(remove, Q.L("Delete this point"))
+            if E.showCoordinates then
+                local builders = {}
+                for _, key in ipairs({ "x", "y", "z" }) do
+                    builders[#builders + 1] = function()
+                        field(string.upper(key), point, key, "number")
+                    end
+                end
+                columns(unpack(builders))
+            end
+        end
+        if #points < Q.MaxItemPoints then
+            local row = vgui.Create("DPanel", panel)
+            row:Dock(TOP)
+            row:SetTall(U(40))
+            row:DockMargin(0, 0, 0, U(8))
+            row.Paint = function() end
+            local here = Q.Button(row, Q.L("+ My position"), function()
+                snapshot()
+                addItemPoint(o, Q.Placement(LocalPlayer():GetPos()))
+                changed()
+                E.Inspect()
+            end, 145, { icon = "hud-map-pin" })
+            local aim = Q.Button(row, Q.L("+ With crosshair"), function()
+                E.BeginWorldAim({ op = "capture", mode = "aim" }, { itemPoint = o }, Q.L("One more point for the items"))
+            end, 165, { icon = "crosshair" })
+            row.PerformLayout = function(_, w, h)
+                local half = math.floor((w - U(8)) / 2)
+                here:SetPos(0, 0)
+                here:SetSize(half, h)
+                aim:SetPos(half + U(8), 0)
+                aim:SetSize(w - half - U(8), h)
+            end
+        end
+        if #points > 0 then
+            field(Q.L("Random points"), o, "random", "bool", nil, Q.L("which points get the items is chosen anew each time the step starts"))
+        end
+    end
     local function placement(o)
         heading(o.type == "collect" and Q.L("Item placement") or Q.L("Map point"))
         if not o.placement then
@@ -3181,6 +3252,9 @@ local function buildInspector()
                     end
                     columns(unpack(angleBuilders))
                 end
+            end
+            if o.type == "collect" then
+                itemPoints(o)
             end
         end
     end
@@ -3452,7 +3526,7 @@ local function buildInspector()
                         info(feature.hint)
                     end
                     if feature.requires == "money" and references.money_take == false then
-                        info(Q.L("The server has no money that quests can check and take: DarkRP or Helix is needed"))
+                        info(Q.L("The server has no money that quests can check and take: DarkRP, Helix or nMoney2 is needed"))
                     end
                 else
                     if id == "health" or id == "armor" or id == "ammo" or id == "add_time" then
@@ -3460,7 +3534,8 @@ local function buildInspector()
                     end
                     if id == "money" then
                         field(Q.L("Amount"), p, "amount", "number", nil, Q.L("from 1 to 10 000 000"))
-                        info((E.references or {}).money == false and Q.L("The server has neither DarkRP nor Helix: this reward cannot be published. Another economy can connect through the TalksmithQuests.GiveMoney hook.")
+                        info((E.references or {}).money == false and Q.L("The server has no DarkRP, Helix or nMoney2: this reward cannot be published. Another economy can connect through the TalksmithQuests.GiveMoney hook.")
+                            or Q.HasNMoney() and Q.L("nMoney2 money: it goes to the wallet, and what does not fit goes to the bank account. A test run gives no rewards.")
                             or Q.L("DarkRP money or the money of the Helix character. A test run gives no rewards."))
                     end
                     if id == "weapon" or id == "remove_weapon" then
@@ -3599,7 +3674,7 @@ local function buildInspector()
         columns(function()
             heading(Q.L("Repeats"))
             field(Q.L("Repeatable quest"), d.settings, "repeatable", "bool")
-            field(Q.L("Pause between repeats, sec"), d.settings, "cooldown", "number", nil, Q.L("0: no pause"))
+            field(Q.L("Pause between repeats, sec"), d.settings, "cooldown", "number", nil, Q.L("0: no pause. It also counts after a failure"))
             field(Q.L("When the team changes"), d.settings, "team_change", nil, { "keep", "fail" })
         end, function()
             heading(Q.L("Behaviour"))
@@ -4032,6 +4107,9 @@ local function buildInspector()
                         or Q.InList(kind, { "kill", "kill_player", "destroy", "collect", "deliver" }) and 3
                         or 1
                     o.placement = nil
+                    o.points = nil
+                    o.random = nil
+                    o.hidden = nil
                     o.actor = nil
                     o.class = nil
                     o.item = nil
@@ -4139,7 +4217,7 @@ local function buildInspector()
                     pickerField(Q.L("Item ID"), o, "item", nil, nil, pickers.item)
                     info(Q.L("The items are taken from the inventory of the Helix character when the player presses \"Hand over\" next to the NPC. Worn items are not taken."))
                 elseif o.type == "deliver" and o.source == "money" then
-                    info(references.money_take == false and Q.L("The server has no money that quests can check and take: DarkRP or Helix is needed")
+                    info(references.money_take == false and Q.L("The server has no money that quests can check and take: DarkRP, Helix or nMoney2 is needed")
                         or Q.L("The money is taken when the player presses \"Hand over\" next to the NPC. A test run takes nothing."))
                 elseif Q.InList(o.type, { "collect", "deliver" }) then
                     field(Q.L("Item ID"), o, "item", nil, nil, Q.L("The same for collecting and handing over"))
@@ -4147,6 +4225,7 @@ local function buildInspector()
                 if o.type == "collect" then
                     field(Q.L("Pickup time, sec"), o, "pickup_time", "number", nil, Q.L("0: instant"))
                     field(Q.L("Item model"), o, "model", nil, nil, "models/….mdl")
+                    field(Q.L("Hidden: no markers on the items"), o, "hidden", "bool", nil, Q.L("the player has to find them, as in a treasure hunt"))
                     info(
                         Q.L("Pickup: hold E. You can copy the model and position from an object below.")
                     )
@@ -5163,7 +5242,13 @@ C.Receive("tsq_editor_data", function(data)
         E.view = "map"
         E.Inspect()
     end
-    if data.placement and E.captureTarget then
+    if data.placement and E.captureTarget and E.captureTarget.itemPoint then
+        snapshot()
+        addItemPoint(E.captureTarget.itemPoint, data.placement)
+        E.captureTarget = nil
+        changed()
+        E.Inspect()
+    elseif data.placement and E.captureTarget then
         snapshot()
         if data.model then
             E.captureTarget.model = data.model

@@ -16,7 +16,7 @@ function ENT:CancelPickup()
 end
 function ENT:Collect(ply)
     self.TSQConsumed=true
-    local ok=TalksmithQuests.Runtime.Emit(ply,"collect",{run=self.TSQRun,objective=self.TSQObjective,item=self.TSQItem,key=TalksmithQuests.Runtime.BootID..":item:"..self:GetCreationID()})
+    local ok=TalksmithQuests.Runtime.Emit(ply,"collect",{run=self.TSQRun,objective=self.TSQObjective,item=self.TSQItem,slot=self.TSQSlot,key=TalksmithQuests.Runtime.BootID..":item:"..self:GetCreationID()})
     if ok then self:Remove() else self.TSQConsumed=false end
     return ok
 end

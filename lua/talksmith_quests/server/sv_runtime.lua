@@ -212,6 +212,7 @@ function R.Finish(ply, d, r, status, reason)
         cooldown = os.time() + (r.definition.settings.cooldown or 0),
         test = r.test,
         reason = reason,
+        text = status == "failed" and r.fail_text or nil,
         log = Q.Copy(r.log),
         effects = Q.Copy(r.effects),
     }
@@ -370,6 +371,26 @@ function R.FindActor(id)
     end
 end
 
+local function itemLayout(r, o)
+    local spots = Q.ItemSpots(o)
+    r.item_spots = r.item_spots or {}
+    local order = r.item_spots[o.id]
+    if not istable(order) or #order ~= #spots then
+        order = {}
+        for index = 1, #spots do
+            order[index] = index
+        end
+        if o.random then
+            for index = #order, 2, -1 do
+                local other = math.random(index)
+                order[index], order[other] = order[other], order[index]
+            end
+        end
+        r.item_spots[o.id] = order
+    end
+    return spots, order
+end
+
 function R.SpawnItems(ply, r)
     local n = r.definition.nodes[r.node]
     if not n or n.type ~= "Stage" then
@@ -378,30 +399,56 @@ function R.SpawnItems(ply, r)
     for _, o in ipairs(n.objectives) do
         if o.type == "collect" and o.placement.map == game.GetMap() then
             local have = r.progress[o.id] or 0
-            local existing = 0
+            local existing, busy = 0, {}
             for ent, owner in pairs(R.Owned) do
                 if IsValid(ent) and owner.run == r.id and owner.node == r.node and owner.objective == o.id then
                     existing = existing + 1
+                    busy[owner.slot or 0] = true
                 end
             end
-            for index = 1, math.min(32, o.target - have - existing) do
-                local ent = ents.Create("talksmith_quest_item")
-                if IsValid(ent) then
-                    local offset = index - 1
-                    ent:SetPos(Q.Position(o.placement) + Vector((offset % 4) * 24, math.floor(offset / 4) * 24, 0))
-                    local a = o.angles or {}
-                    ent:SetAngles(Angle(a.p or 0, a.y or 0, a.r or 0))
-                    ent.TSQNode = r.node
-                    ent.TSQPickupDuration = o.pickup_time or 0
-                    ent.TSQRun = r.id
-                    ent.TSQOwner = ply
-                    ent.TSQObjective = o.id
-                    ent.TSQItem = o.item
-                    ent.TSQModel = Q.ItemModel(o)
-                    ent:SetNWString("TSQRun", r.id)
-                    ent:SetNWString("TSQTitle", Q.CutText(o.title or o.item, 190))
-                    ent:Spawn()
-                    R.Owned[ent] = { run = r.id, node = r.node, objective = o.id }
+            local need = math.min(32, o.target - have - existing)
+            local spots, order = itemLayout(r, o)
+            r.item_taken = r.item_taken or {}
+            local free = 0
+            for slot = 1, o.target do
+                if not busy[slot] and not r.item_taken[o.id .. ":" .. slot] then
+                    free = free + 1
+                end
+            end
+            if free < need then
+                for slot = 1, o.target do
+                    r.item_taken[o.id .. ":" .. slot] = nil
+                end
+            end
+            for slot = 1, o.target do
+                if need <= 0 then
+                    break
+                end
+                if not busy[slot] and not r.item_taken[o.id .. ":" .. slot] then
+                    need = need - 1
+                    local ent = ents.Create("talksmith_quest_item")
+                    if IsValid(ent) then
+                        local spot = spots[order[(slot - 1) % #order + 1]]
+                        local offset = math.floor((slot - 1) / #order)
+                        ent:SetPos(Q.Position(spot) + Vector((offset % 4) * 24, math.floor(offset / 4) * 24, 0))
+                        local a = o.angles or {}
+                        ent:SetAngles(Angle(a.p or 0, a.y or 0, a.r or 0))
+                        ent.TSQNode = r.node
+                        ent.TSQPickupDuration = o.pickup_time or 0
+                        ent.TSQRun = r.id
+                        ent.TSQOwner = ply
+                        ent.TSQObjective = o.id
+                        ent.TSQItem = o.item
+                        ent.TSQSlot = slot
+                        ent.TSQModel = Q.ItemModel(o)
+                        ent:SetNWString("TSQRun", r.id)
+                        ent:SetNWString("TSQTitle", Q.CutText(o.title or o.item, 190))
+                        if o.hidden then
+                            ent:SetNWBool("TSQHidden", true)
+                        end
+                        ent:Spawn()
+                        R.Owned[ent] = { run = r.id, node = r.node, objective = o.id, slot = slot }
+                    end
                 end
             end
         end
@@ -424,6 +471,8 @@ function R.Enter(ply, d, r, target)
     r.progress = {}
     r.inside = {}
     r.seen = {}
+    r.item_spots = nil
+    r.item_taken = nil
     r.bridge = nil
     r.stage_deadline = nil
     r.stage_timer_override = nil
@@ -725,6 +774,10 @@ function R.Emit(ply, event, payload)
                     if match then
                         if o.type == "collect" then
                             r.inventory[o.item] = (r.inventory[o.item] or 0) + 1
+                            if payload.slot then
+                                r.item_taken = r.item_taken or {}
+                                r.item_taken[o.id .. ":" .. payload.slot] = true
+                            end
                         end
                         if key then
                             r.seen[key] = true

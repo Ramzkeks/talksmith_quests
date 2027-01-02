@@ -231,7 +231,7 @@ function Q.Definitions.Validate(d, draft, live, stored)
                     err(path .. "." .. i, Q.L("The action is turned off by the server"))
                 end
                 if SERVER and not stored and e.id == "money" and Q.MoneySupported and not Q.MoneySupported() then
-                    err(path .. "." .. i, Q.L("Money needs DarkRP, Helix or a TalksmithQuests.GiveMoney handler"))
+                    err(path .. "." .. i, Q.L("Money needs DarkRP, Helix, nMoney2 or a TalksmithQuests.GiveMoney handler"))
                 end
                 local missing = SERVER and not stored and ok and result and Q.MissingSupport((Q.FeatureActions or {})[e.id], e.params)
                 if missing then
@@ -441,6 +441,26 @@ function Q.Definitions.Validate(d, draft, live, stored)
                                     or not number(v.radius, 8, 8192)
                                 then
                                     err(p, Q.L("A point with a map and a radius of 8–8192 is needed"))
+                                end
+                            end
+                            if o.hidden ~= nil and not isbool(o.hidden) or o.random ~= nil and not isbool(o.random) then
+                                err(p, Q.L("Choose \"yes\" or \"no\""))
+                            end
+                            if o.points ~= nil then
+                                if o.type ~= "collect" or not istable(o.points) or #o.points ~= Q.Count(o.points) or #o.points > Q.MaxItemPoints then
+                                    err(p, Q.L("Extra item points: up to %s, only for collecting", Q.MaxItemPoints))
+                                else
+                                    for index, v in ipairs(o.points) do
+                                        if
+                                            not istable(v)
+                                            or v.map ~= s.map
+                                            or not number(v.x, -32768, 32768)
+                                            or not number(v.y, -32768, 32768)
+                                            or not number(v.z, -32768, 32768)
+                                        then
+                                            err(p, Q.L("Item point %s is set incorrectly or is on another map", index + 1))
+                                        end
+                                    end
                                 end
                             end
                         end

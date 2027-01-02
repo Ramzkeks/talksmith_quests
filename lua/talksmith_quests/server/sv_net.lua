@@ -272,6 +272,9 @@ function N.SendState(ply, notice)
                     target = Q.Placement(actor:GetPos() + Vector(0, 0, 60))
                     targetEntity = actor:EntIndex()
                 end
+                if o.type == "collect" and o.hidden then
+                    target, targetEntity = nil, nil
+                end
                 local entities, scan
                 if Q.Runtime.ObjectiveTargets and n.type == "Stage" then
                     entities, scan = Q.Runtime.ObjectiveTargets(r, o)
@@ -313,7 +316,7 @@ function N.SendState(ply, notice)
         end
         for i = #d.history, math.max(1, #d.history - 99), -1 do
             local h = d.history[i]
-            state.history[#state.history + 1] = { id = h.id, title = h.title, status = h.status, time = h.time, reason = h.status ~= "completed" and h.reason ~= h.status and Q.ReasonText(h.reason) or nil, code = h.reason, test = h.test }
+            state.history[#state.history + 1] = { id = h.id, title = h.title, status = h.status, time = h.time, reason = h.status ~= "completed" and h.reason ~= h.status and Q.ReasonText(h.reason) or nil, text = h.text, code = h.reason, test = h.test }
         end
     end
     return N.Send("tsq_state", ply, state)

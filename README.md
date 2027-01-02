@@ -34,7 +34,7 @@ A single quest can combine:
 - access rules: earlier quests, jobs, factions, cooldowns, and time limits;
 - quest NPCs and quest boards placed on the map.
 
-The addon works on its own. **Sandbox, DarkRP, and Helix** are supported out of the box, and with [Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue) installed, quests and dialogues can refer to each other.
+The addon works on its own. **Sandbox, DarkRP, and Helix** are supported out of the box (in Sandbox, money comes from nMoney2), and with [Talksmith Dialogue](https://github.com/Ramzkeks/talksmith_dialogue) installed, quests and dialogues can refer to each other.
 
 ## Screenshots
 

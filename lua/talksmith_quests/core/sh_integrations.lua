@@ -28,6 +28,69 @@ function Q.Character(ply)
     return ply:GetCharacter() or nil
 end
 
+local wallet = { value = "WalletMoney", folder = "wallet" }
+local bank = { value = "BankMoney", folder = "bank" }
+
+function Q.HasNMoney()
+    return NMONEY2_MAXVALUE ~= nil and Q.Mode() == "sandbox"
+end
+
+local function nmoneyFile(ply, place)
+    return "nmoney2/" .. place.folder .. "/" .. string.Replace(ply:SteamID(), ":", "") .. ".txt"
+end
+
+local function nmoneyRead(ply, place)
+    local amount = tonumber(ply:GetNWString(place.value))
+    if not amount and SERVER and not ply:IsBot() then
+        amount = tonumber(file.Read(nmoneyFile(ply, place), "DATA") or "")
+    end
+    return math.max(0, math.floor(amount or 0))
+end
+
+local function nmoneyWrite(ply, place, amount)
+    local text = string.format("%.0f", amount)
+    ply:SetNWString(place.value, text)
+    if not ply:IsBot() then
+        file.Write(nmoneyFile(ply, place), text)
+    end
+end
+
+function Q.NMoneyWalletLimit()
+    return math.max(0, math.floor(tonumber((nMoneyServerSettings or {}).MAX_WALLET_MONEY) or 5000))
+end
+
+function Q.NMoneyRoom(ply)
+    return math.max(0, Q.NMoneyWalletLimit() - nmoneyRead(ply, wallet))
+end
+
+function Q.NMoneyToBank(ply, amount)
+    nmoneyWrite(ply, bank, math.min(tonumber(NMONEY2_MAXVALUE) or amount, nmoneyRead(ply, bank) + amount))
+end
+
+local function nmoneyGive(ply, amount)
+    local cash = math.min(amount, Q.NMoneyRoom(ply))
+    local rest = amount - cash
+    if cash > 0 then
+        nmoneyWrite(ply, wallet, nmoneyRead(ply, wallet) + cash)
+    end
+    if rest > 0 then
+        Q.NMoneyToBank(ply, rest)
+    end
+    return true, rest
+end
+
+local function nmoneyTake(ply, amount)
+    local held = nmoneyRead(ply, wallet)
+    local cash = math.min(amount, held)
+    if cash > 0 then
+        nmoneyWrite(ply, wallet, held - cash)
+    end
+    if amount > cash then
+        nmoneyWrite(ply, bank, math.max(0, nmoneyRead(ply, bank) - (amount - cash)))
+    end
+    return true
+end
+
 -- MONEY -----------------------------------------------------------------------
 local function hooked(name)
     local hooks = hook.GetTable()[name]
@@ -35,7 +98,7 @@ local function hooked(name)
 end
 
 function Q.MoneySupported()
-    return hooked("TalksmithQuests.GiveMoney") or Q.Mode() ~= "sandbox"
+    return hooked("TalksmithQuests.GiveMoney") or Q.Mode() ~= "sandbox" or Q.HasNMoney()
 end
 
 -- Taking and counting: an economy that only answers GiveMoney cannot do it.
@@ -43,7 +106,7 @@ function Q.MoneyTakeSupported()
     if hooked("TalksmithQuests.GiveMoney") or hooked("TalksmithQuests.TakeMoney") then
         return hooked("TalksmithQuests.TakeMoney") and hooked("TalksmithQuests.GetMoney")
     end
-    return Q.Mode() ~= "sandbox"
+    return Q.Mode() ~= "sandbox" or Q.HasNMoney()
 end
 
 function Q.FormatMoney(amount)
@@ -53,7 +116,8 @@ function Q.FormatMoney(amount)
     if helix() and isfunction(ix.currency.Get) then
         return ix.currency.Get(amount)
     end
-    return "$" .. (string.Comma and string.Comma(amount) or tostring(amount))
+    local text = string.Comma and string.Comma(amount) or tostring(amount)
+    return Q.HasNMoney() and text .. "$" or "$" .. text
 end
 
 function Q.GetMoney(ply)
@@ -64,6 +128,8 @@ function Q.GetMoney(ply)
             amount = character:GetMoney()
         elseif isfunction(ply.getDarkRPVar) then
             amount = ply:getDarkRPVar("money")
+        elseif Q.HasNMoney() then
+            amount = nmoneyRead(ply, wallet) + nmoneyRead(ply, bank)
         end
     end
     return tonumber(amount) or 0
@@ -77,6 +143,9 @@ function Q.GiveMoney(ply, amount, run)
     if isfunction(ply.addMoney) then
         ply:addMoney(amount)
         return true
+    end
+    if Q.HasNMoney() then
+        return nmoneyGive(ply, amount)
     end
     local character = Q.Character(ply)
     return character ~= nil and character:GiveMoney(amount) ~= false
@@ -96,6 +165,9 @@ function Q.TakeMoney(ply, amount, run)
     if isfunction(ply.addMoney) then
         ply:addMoney(-amount)
         return true
+    end
+    if Q.HasNMoney() then
+        return nmoneyTake(ply, amount)
     end
     local character = Q.Character(ply)
     return character ~= nil and character:TakeMoney(amount) ~= false
@@ -230,7 +302,7 @@ end
 function Q.MissingSupport(definition, params)
     local need = istable(definition) and definition.requires
     if need == "money" and not Q.MoneyTakeSupported() then
-        return Q.L("The server has no money that quests can check and take: DarkRP or Helix is needed")
+        return Q.L("The server has no money that quests can check and take: DarkRP, Helix or nMoney2 is needed")
     end
     if need == "items" then
         if not Q.ItemsSupported() then
